@@ -1,0 +1,1043 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OR Scheduler — Tyre Curing</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-void: #050505;
+      --bg-base: #0c0c0c;
+      --bg-surface: #111111;
+      --bg-raised: #181818;
+      --bg-overlay: #222222;
+      --amber: #f59e0b;
+      --amber-dim: #b45309;
+      --amber-glow: rgba(245, 158, 11, 0.15);
+      --amber-glow-strong: rgba(245, 158, 11, 0.35);
+      --green: #22c55e;
+      --green-dim: #166534;
+      --green-glow: rgba(34, 197, 94, 0.15);
+      --red: #ef4444;
+      --red-dim: #991b1b;
+      --red-glow: rgba(239, 68, 68, 0.15);
+      --text-primary: #e5e5e5;
+      --text-secondary: #737373;
+      --text-muted: #525252;
+      --border: #2a2a2a;
+      --border-bright: #3a3a3a;
+      --font-mono: 'JetBrains Mono', 'Share Tech Mono', monospace;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html { font-size: 14px; }
+
+    body {
+      background: var(--bg-void);
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── Grain overlay ── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 9999;
+      opacity: 0.4;
+    }
+
+    /* ── Layout ── */
+    .app {
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      grid-template-rows: 64px 1fr;
+      min-height: 100vh;
+      gap: 0;
+    }
+
+    /* ── Header ── */
+    .header {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 2rem;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-base);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+
+    .header-brand {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .header-logo {
+      width: 32px;
+      height: 32px;
+      background: var(--amber);
+      clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+      flex-shrink: 0;
+    }
+
+    .header-title {
+      font-size: 0.85rem;
+      font-weight: 700;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--amber);
+    }
+
+    .header-subtitle {
+      font-size: 0.65rem;
+      color: var(--text-secondary);
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+    }
+
+    .header-status {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.7rem;
+      color: var(--text-secondary);
+      letter-spacing: 0.1em;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--text-muted);
+      transition: background 0.3s;
+    }
+
+    .status-dot.live { background: var(--green); box-shadow: 0 0 6px var(--green); }
+
+    /* ── Sidebar ── */
+    .sidebar {
+      border-right: 1px solid var(--border);
+      background: var(--bg-base);
+      padding: 1.5rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+      overflow-y: auto;
+    }
+
+    .panel {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      padding: 1.25rem;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .panel-num {
+      font-size: 0.6rem;
+      font-weight: 700;
+      color: var(--amber);
+      background: var(--amber-glow);
+      border: 1px solid var(--amber-dim);
+      padding: 0.15rem 0.4rem;
+      letter-spacing: 0.1em;
+    }
+
+    .panel-title {
+      font-size: 0.7rem;
+      font-weight: 600;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--text-primary);
+    }
+
+    .field {
+      margin-bottom: 1rem;
+    }
+
+    .field:last-child { margin-bottom: 0; }
+
+    .field-label {
+      display: block;
+      font-size: 0.6rem;
+      font-weight: 500;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+      margin-bottom: 0.4rem;
+    }
+
+    .field-input {
+      width: 100%;
+      background: var(--bg-void);
+      border: 1px solid var(--border);
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      padding: 0.5rem 0.65rem;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .field-input:focus {
+      border-color: var(--amber-dim);
+      box-shadow: 0 0 0 2px var(--amber-glow);
+    }
+
+    .field-input::placeholder { color: var(--text-muted); }
+
+    .field-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.5rem;
+    }
+
+    /* ── Buttons ── */
+    .btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      width: 100%;
+      padding: 0.65rem 1rem;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 600;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      border: 1px solid;
+      cursor: pointer;
+      transition: all 0.15s;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .btn::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: currentColor;
+      opacity: 0;
+      transition: opacity 0.1s;
+    }
+
+    .btn:active::after { opacity: 0.1; }
+
+    .btn-primary {
+      background: var(--amber);
+      border-color: var(--amber);
+      color: #000;
+    }
+
+    .btn-primary:hover {
+      background: #fbbf24;
+      box-shadow: 0 0 20px var(--amber-glow-strong);
+    }
+
+    .btn-primary:disabled {
+      background: var(--bg-overlay);
+      border-color: var(--border);
+      color: var(--text-muted);
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+
+    .btn-secondary {
+      background: transparent;
+      border-color: var(--border-bright);
+      color: var(--text-primary);
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--amber-dim);
+      color: var(--amber);
+      box-shadow: 0 0 12px var(--amber-glow);
+    }
+
+    .btn-secondary:disabled {
+      color: var(--text-muted);
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+
+    .btn-run {
+      background: transparent;
+      border-color: var(--amber);
+      color: var(--amber);
+    }
+
+    .btn-run:hover:not(:disabled) {
+      background: var(--amber);
+      color: #000;
+      box-shadow: 0 0 24px var(--amber-glow-strong);
+    }
+
+    .btn-run:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .btn .spinner {
+      width: 12px;
+      height: 12px;
+      border: 2px solid currentColor;
+      border-top-color: transparent;
+      border-radius: 50%;
+      animation: spin 0.6s linear infinite;
+      display: none;
+    }
+
+    .btn.loading .spinner { display: block; }
+    .btn.loading .btn-label { opacity: 0.6; }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Main ── */
+    .main {
+      background: var(--bg-void);
+      padding: 2rem;
+      overflow-y: auto;
+    }
+
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.5rem;
+      max-width: 1200px;
+    }
+
+    /* ── Result cards ── */
+    .result-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      padding: 1.5rem;
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 0.4s, transform 0.4s;
+    }
+
+    .result-card.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .result-card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 1.25rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .result-card-title {
+      font-size: 0.65rem;
+      font-weight: 600;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+    }
+
+    .result-badge {
+      font-size: 0.55rem;
+      font-weight: 700;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      padding: 0.2rem 0.5rem;
+      border: 1px solid;
+    }
+
+    .result-badge.ok {
+      color: var(--green);
+      border-color: var(--green-dim);
+      background: var(--green-glow);
+    }
+
+    .result-badge.fail {
+      color: var(--red);
+      border-color: var(--red-dim);
+      background: var(--red-glow);
+    }
+
+    /* ── Solver result ── */
+    .solver-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1rem;
+    }
+
+    .metric {
+      background: var(--bg-raised);
+      border: 1px solid var(--border);
+      padding: 0.75rem 1rem;
+    }
+
+    .metric-label {
+      font-size: 0.55rem;
+      font-weight: 500;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 0.35rem;
+    }
+
+    .metric-value {
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: var(--amber);
+      line-height: 1;
+    }
+
+    .metric-value.small { font-size: 0.9rem; font-weight: 600; }
+
+    .metric-unit {
+      font-size: 0.6rem;
+      font-weight: 400;
+      color: var(--text-secondary);
+      margin-left: 0.25rem;
+    }
+
+    /* ── Check list ── */
+    .check-list { display: flex; flex-direction: column; gap: 0.5rem; }
+
+    .check-item {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.5rem 0.75rem;
+      background: var(--bg-raised);
+      border: 1px solid var(--border);
+      font-size: 0.7rem;
+    }
+
+    .check-icon {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.55rem;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .check-icon.pass {
+      background: var(--green-glow);
+      border: 1px solid var(--green-dim);
+      color: var(--green);
+    }
+
+    .check-icon.fail {
+      background: var(--red-glow);
+      border: 1px solid var(--red-dim);
+      color: var(--red);
+    }
+
+    .check-name {
+      flex: 1;
+      font-weight: 500;
+      letter-spacing: 0.05em;
+    }
+
+    .check-detail {
+      font-size: 0.6rem;
+      color: var(--text-muted);
+    }
+
+    /* ── KPI grid ── */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.75rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .kpi-card {
+      background: var(--bg-raised);
+      border: 1px solid var(--border);
+      padding: 0.75rem 1rem;
+    }
+
+    .kpi-label {
+      font-size: 0.55rem;
+      font-weight: 500;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 0.4rem;
+    }
+
+    .kpi-value {
+      font-size: 1.2rem;
+      font-weight: 700;
+      color: var(--amber);
+      line-height: 1;
+    }
+
+    .kpi-value.large { font-size: 1.6rem; }
+
+    .kpi-bar {
+      margin-top: 0.5rem;
+      height: 3px;
+      background: var(--bg-overlay);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    .kpi-bar-fill {
+      height: 100%;
+      background: var(--amber);
+      border-radius: 2px;
+      transition: width 0.6s ease;
+    }
+
+    /* ── Machine utilization table ── */
+    .util-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.65rem;
+    }
+
+    .util-table th {
+      text-align: left;
+      font-size: 0.55rem;
+      font-weight: 600;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      padding: 0.4rem 0.5rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .util-table td {
+      padding: 0.35rem 0.5rem;
+      border-bottom: 1px solid var(--border);
+      color: var(--text-secondary);
+    }
+
+    .util-table tr:last-child td { border-bottom: none; }
+
+    .util-bar-cell {
+      width: 120px;
+    }
+
+    .util-bar {
+      height: 4px;
+      background: var(--bg-overlay);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    .util-bar-fill {
+      height: 100%;
+      background: var(--amber);
+      border-radius: 2px;
+      transition: width 0.5s ease;
+    }
+
+    .util-pct {
+      font-size: 0.6rem;
+      color: var(--text-primary);
+      margin-left: 0.5rem;
+    }
+
+    /* ── Alerts ── */
+    .alert {
+      padding: 0.75rem 1rem;
+      font-size: 0.7rem;
+      border: 1px solid;
+      margin-bottom: 1rem;
+      display: none;
+    }
+
+    .alert.visible { display: block; }
+
+    .alert-error {
+      background: var(--red-glow);
+      border-color: var(--red-dim);
+      color: var(--red);
+    }
+
+    .alert-info {
+      background: var(--amber-glow);
+      border-color: var(--amber-dim);
+      color: var(--amber);
+    }
+
+    /* ── Log console ── */
+    .console {
+      background: var(--bg-void);
+      border: 1px solid var(--border);
+      padding: 1rem;
+      font-size: 0.65rem;
+      color: var(--text-secondary);
+      max-height: 200px;
+      overflow-y: auto;
+      margin-top: 1rem;
+      display: none;
+    }
+
+    .console.visible { display: block; }
+
+    .console-line { line-height: 1.7; }
+    .console-line.error { color: var(--red); }
+    .console-line.success { color: var(--green); }
+    .console-line.info { color: var(--amber); }
+
+    /* ── Animations ── */
+    @keyframes fadeSlideIn {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .animate-in {
+      animation: fadeSlideIn 0.4s ease forwards;
+    }
+
+    /* ── Scrollbar ── */
+    ::-webkit-scrollbar { width: 4px; height: 4px; }
+    ::-webkit-scrollbar-track { background: var(--bg-base); }
+    ::-webkit-scrollbar-thumb { background: var(--border-bright); border-radius: 2px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+
+    /* ── Responsive ── */
+    @media (max-width: 900px) {
+      .app { grid-template-columns: 1fr; grid-template-rows: 64px auto 1fr; }
+      .sidebar { border-right: none; border-bottom: 1px solid var(--border); }
+      .main-grid { grid-template-columns: 1fr; }
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+  </style>
+</head>
+<body>
+
+<div class="app">
+  <!-- Header -->
+  <header class="header">
+    <div class="header-brand">
+      <div class="header-logo"></div>
+      <div>
+        <div class="header-title">OR Scheduler</div>
+        <div class="header-subtitle">Tyre Curing Optimization</div>
+      </div>
+    </div>
+    <div class="header-status">
+      <div class="status-dot" id="statusDot"></div>
+      <span id="statusText">Idle</span>
+    </div>
+  </header>
+
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <!-- Data Folders -->
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-num">01</span>
+        <span class="panel-title">Data Folders</span>
+      </div>
+      <div class="field">
+        <label class="field-label">Input Data Folder</label>
+        <input type="text" class="field-input" id="inputDataDir" value="/tmp/scheduler_data" placeholder="/path/to/data">
+      </div>
+      <div class="field">
+        <label class="field-label">Output Folder</label>
+        <input type="text" class="field-input" id="outputDir" value="/tmp/scheduler_output" placeholder="/path/to/output">
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label class="field-label">SKUs</label>
+          <input type="number" class="field-input" id="numSkus" value="100" min="1">
+        </div>
+        <div class="field">
+          <label class="field-label">Machines</label>
+          <input type="number" class="field-input" id="numMachines" value="60" min="1">
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label class="field-label">Molds</label>
+          <input type="number" class="field-input" id="numMolds" value="40" min="1">
+        </div>
+        <div class="field">
+          <label class="field-label">Days</label>
+          <input type="number" class="field-input" id="numDays" value="30" min="1">
+        </div>
+      </div>
+      <button class="btn btn-secondary" id="btnGenerate" onclick="generateData()">
+        <span class="spinner"></span>
+        <span class="btn-label">Generate Data</span>
+      </button>
+    </div>
+
+    <!-- Run Schedule -->
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-num">02</span>
+        <span class="panel-title">Run Scheduler</span>
+      </div>
+      <p style="font-size:0.65rem;color:var(--text-muted);margin-bottom:1rem;line-height:1.6;">
+        Execute OR-Tools CP-SAT solver to find optimal tyre curing schedule.
+      </p>
+      <button class="btn btn-run" id="btnRun" onclick="runScheduler()">
+        <span class="spinner"></span>
+        <span class="btn-label">Run Scheduler</span>
+      </button>
+    </div>
+
+    <!-- Validate -->
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-num">03</span>
+        <span class="panel-title">Validate Output</span>
+      </div>
+      <p style="font-size:0.65rem;color:var(--text-muted);margin-bottom:1rem;line-height:1.6;">
+        Run constraint checks and KPI analysis on the solution file.
+      </p>
+      <button class="btn btn-secondary" id="btnValidate" onclick="runValidator()" disabled>
+        <span class="spinner"></span>
+        <span class="btn-label">Validate Solution</span>
+      </button>
+    </div>
+
+    <!-- Console log -->
+    <div class="console" id="console"></div>
+  </aside>
+
+  <!-- Main content -->
+  <main class="main">
+    <div class="main-grid">
+
+      <!-- Solver Result -->
+      <div class="result-card" id="cardSolver">
+        <div class="result-card-header">
+          <span class="result-card-title">Solver Result</span>
+          <span class="result-badge ok" id="solverBadge" style="display:none">OPTIMAL</span>
+        </div>
+        <div class="solver-grid">
+          <div class="metric">
+            <div class="metric-label">Status</div>
+            <div class="metric-value small" id="solverStatus">—</div>
+          </div>
+          <div class="metric">
+            <div class="metric-label">Makespan</div>
+            <div class="metric-value" id="solverMakespan">—<span class="metric-unit">hrs</span></div>
+          </div>
+          <div class="metric">
+            <div class="metric-label">Assignments</div>
+            <div class="metric-value" id="solverAssignments">—</div>
+          </div>
+          <div class="metric">
+            <div class="metric-label">Active Machines</div>
+            <div class="metric-value" id="solverMachines">—</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Feasibility Checks -->
+      <div class="result-card" id="cardChecks">
+        <div class="result-card-header">
+          <span class="result-card-title">Feasibility Checks</span>
+          <span class="result-badge ok" id="checksBadge">—</span>
+        </div>
+        <div class="check-list" id="checkList">
+          <div style="font-size:0.65rem;color:var(--text-muted);padding:0.5rem;">
+            Run the scheduler to see validation results.
+          </div>
+        </div>
+      </div>
+
+      <!-- KPI Metrics -->
+      <div class="result-card" id="cardKPIs" style="grid-column:1/-1">
+        <div class="result-card-header">
+          <span class="result-card-title">KPI Metrics</span>
+        </div>
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">Makespan</div>
+            <div class="kpi-value large" id="kpiMakespan">—<span style="font-size:0.7rem;font-weight:400;color:var(--text-secondary)"> hrs</span></div>
+            <div class="kpi-bar"><div class="kpi-bar-fill" id="kpiMakespanBar" style="width:0%"></div></div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Avg Utilization</div>
+            <div class="kpi-value" id="kpiUtil">—<span style="font-size:0.7rem;font-weight:400;color:var(--text-secondary)">%</span></div>
+            <div class="kpi-bar"><div class="kpi-bar-fill" id="kpiUtilBar" style="width:0%"></div></div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Load Std Dev</div>
+            <div class="kpi-value" id="kpiStdDev">—<span style="font-size:0.7rem;font-weight:400;color:var(--text-secondary)"> hrs</span></div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Demand Fill Rate</div>
+            <div class="kpi-value" id="kpiFillRate">—<span style="font-size:0.7rem;font-weight:400;color:var(--text-secondary)">%</span></div>
+            <div class="kpi-bar"><div class="kpi-bar-fill" id="kpiFillRateBar" style="width:0%"></div></div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Partial Demand</div>
+            <div class="kpi-value" id="kpiPartial">—<span style="font-size:0.7rem;font-weight:400;color:var(--text-secondary)"> SKUs</span></div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Unmet Demand</div>
+            <div class="kpi-value" id="kpiUnmet">—<span style="font-size:0.7rem;font-weight:400;color:var(--text-secondary)"> SKUs</span></div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Mold Utilization</div>
+            <div class="kpi-value" id="kpiMold">—<span style="font-size:0.7rem;font-weight:400;color:var(--text-secondary)">%</span></div>
+            <div class="kpi-bar"><div class="kpi-bar-fill" id="kpiMoldBar" style="width:0%"></div></div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Active Machines</div>
+            <div class="kpi-value" id="kpiActive">—<span style="font-size:0.7rem;font-weight:400;color:var(--text-secondary)"> / —</span></div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Total Assignments</div>
+            <div class="kpi-value" id="kpiAssignments">—</div>
+          </div>
+        </div>
+
+        <!-- Machine utilization table -->
+        <div style="margin-top:1.5rem;">
+          <div class="result-card-title" style="margin-bottom:0.75rem;">Per-Machine Utilization</div>
+          <div style="max-height:240px;overflow-y:auto;">
+            <table class="util-table" id="utilTable">
+              <thead>
+                <tr>
+                  <th>Machine</th>
+                  <th>Utilization</th>
+                  <th>Machine</th>
+                  <th>Utilization</th>
+                </tr>
+              </thead>
+              <tbody id="utilTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+</div>
+
+<script>
+  const API = '/api';
+
+  function log(msg, type='') {
+    const c = document.getElementById('console');
+    c.classList.add('visible');
+    const l = document.createElement('div');
+    l.className = 'console-line ' + type;
+    l.textContent = new Date().toLocaleTimeString() + '  ' + msg;
+    c.appendChild(l);
+    c.scrollTop = c.scrollHeight;
+  }
+
+  function setStatus(text, live=false) {
+    document.getElementById('statusText').textContent = text;
+    const dot = document.getElementById('statusDot');
+    dot.classList.toggle('live', live);
+  }
+
+  function setBtn(id, loading, disabled=false) {
+    const btn = document.getElementById(id);
+    btn.classList.toggle('loading', loading);
+    btn.disabled = disabled || loading;
+  }
+
+  function showCard(id) {
+    document.getElementById(id).classList.add('visible');
+  }
+
+  function showError(msg) {
+    const el = document.getElementById('errorAlert') || createAlert();
+    el.textContent = msg;
+    el.classList.add('visible', 'alert-error');
+    log(msg, 'error');
+  }
+
+  function createAlert() {
+    const el = document.createElement('div');
+    el.className = 'alert';
+    el.id = 'errorAlert';
+    document.querySelector('.main').prepend(el);
+    return el;
+  }
+
+  async function generateData() {
+    setBtn('btnGenerate', true);
+    setStatus('Generating data...');
+    log('Generating synthetic data...', 'info');
+
+    const outputDir = document.getElementById('inputDataDir').value;
+    const numSkus = parseInt(document.getElementById('numSkus').value) || 100;
+    const numMachines = parseInt(document.getElementById('numMachines').value) || 60;
+    const numMolds = parseInt(document.getElementById('numMolds').value) || 40;
+
+    try {
+      const res = await fetch(API + '/generate-data', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ output_dir: outputDir, num_skus: numSkus, num_machines: numMachines, num_molds: numMolds })
+      });
+      const data = await res.json();
+      if (data.ok) {
+        log('Data generated at ' + outputDir, 'success');
+        setStatus('Data ready', true);
+        setBtn('btnRun', false);
+        setBtn('btnValidate', false);
+      } else {
+        showError(data.error || 'Failed to generate data');
+        setStatus('Error');
+      }
+    } catch(e) {
+      showError(e.message);
+      setStatus('Error');
+    }
+    setBtn('btnGenerate', false);
+  }
+
+  async function runScheduler() {
+    setBtn('btnRun', true);
+    setStatus('Solving...');
+    log('Starting CP-SAT solver...', 'info');
+
+    const dataDir = document.getElementById('inputDataDir').value;
+    const outputDir = document.getElementById('outputDir').value;
+
+    try {
+      const res = await fetch(API + '/run-scheduler', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ data_dir: dataDir, output_dir: outputDir })
+      });
+      const data = await res.json();
+      log('Solver returned: ' + data.solver_status, data.ok ? 'success' : 'error');
+
+      showCard('cardSolver');
+      showCard('cardChecks');
+      showCard('cardKPIs');
+
+      // Solver card
+      const badge = document.getElementById('solverBadge');
+      if (data.ok) {
+        badge.style.display = 'inline-block';
+        badge.textContent = data.solver_status;
+        badge.className = 'result-badge ok';
+      } else {
+        badge.style.display = 'inline-block';
+        badge.textContent = 'FAILED';
+        badge.className = 'result-badge fail';
+      }
+      document.getElementById('solverStatus').textContent = data.solver_status || '—';
+      document.getElementById('solverMakespan').innerHTML = (data.makespan || '—') + '<span class="metric-unit">hrs</span>';
+      document.getElementById('solverAssignments').textContent = data.kpis?.total_assignments || '—';
+      document.getElementById('solverMachines').textContent = (data.kpis?.active_machines || '—') + ' / ' + (data.kpis?.total_machines || '—');
+
+      // Checks card
+      const checksBadge = document.getElementById('checksBadge');
+      const checkList = document.getElementById('checkList');
+      checkList.innerHTML = '';
+      const checks = data.checks || {};
+      const allPassed = data.passed;
+      const checkNames = ['Machine Capacity','Demand Fulfillment','Mold Usage','Capability Guard','Non-Negativity'];
+      let passCount = 0;
+      checkNames.forEach(name => {
+        const c = checks[name] || {};
+        if (c.passed) passCount++;
+        const item = document.createElement('div');
+        item.className = 'check-item';
+        item.innerHTML = `
+          <div class="check-icon ${c.passed ? 'pass' : 'fail'}">${c.passed ? '✓' : '✗'}</div>
+          <span class="check-name">${name}</span>
+<span class="check-detail">${c.passed ? 'OK' : (c.violations?.length || 0) + ' violations'}</span>
+        `;
+        checkList.appendChild(item);
+      });
+      checksBadge.textContent = passCount + '/' + checkNames.length + ' passed';
+      checksBadge.className = 'result-badge ' + (allPassed ? 'ok' : 'fail');
+
+      // KPI card
+      const k = data.kpis || {};
+      document.getElementById('kpiMakespan').innerHTML = (k.makespan_hours || 0).toFixed(1) + '<span style="font-size:0.7rem;font-weight:400;color:var(--text-secondary)"> hrs</span>';
+      document.getElementById('kpiMakespanBar').style.width = Math.min((k.makespan_hours / 720) * 100, 100) + '%';
+      document.getElementById('kpiUtil').innerHTML = (k.avg_utilization || 0) + '<span style="font-size:0.7rem;font-weight:400;color:var(--text-secondary)">%</span>';
+      document.getElementById('kpiUtilBar').style.width = (k.avg_utilization || 0) + '%';
+      document.getElementById('kpiStdDev').innerHTML = (k.load_std_dev || 0) + '<span style="font-size:0.7rem;font-weight:400;color:var(--text-secondary)"> hrs</span>';
+      document.getElementById('kpiFillRate').innerHTML = (k.demand_fill_rate || 0) + '<span style="font-size:0.7rem;font-weight:400;color:var(--text-secondary)">%</span>';
+      document.getElementById('kpiFillRateBar').style.width = (k.demand_fill_rate || 0) + '%';
+      document.getElementById('kpiPartial').innerHTML = (k.partial_demand_skus || 0) + '<span style="font-size:0.7rem;font-weight:400;color:var(--text-secondary)"> SKUs</span>';
+      document.getElementById('kpiUnmet').innerHTML = (k.unmet_demand_skus || 0) + '<span style="font-size:0.7rem;font-weight:400;color:var(--text-secondary)"> SKUs</span>';
+      document.getElementById('kpiMold').innerHTML = (k.mold_utilization_avg || 0) + '<span style="font-size:0.7rem;font-weight:400;color:var(--text-secondary)">%</span>';
+      document.getElementById('kpiMoldBar').style.width = (k.mold_utilization_avg || 0) + '%';
+      document.getElementById('kpiActive').innerHTML = (k.active_machines || 0) + '<span style="font-size:0.7rem;font-weight:400;color:var(--text-secondary)"> / ' + (k.total_machines || 0) + '</span>';
+      document.getElementById('kpiAssignments').textContent = k.total_assignments || '—';
+
+      // Utilization table
+      const utilBody = document.getElementById('utilTableBody');
+      utilBody.innerHTML = '';
+      const util = k.per_machine_util || {};
+      const machines = Object.keys(util).sort();
+      const half = Math.ceil(machines.length / 2);
+      for (let i = 0; i < half; i++) {
+        const m1 = machines[i];
+        const m2 = machines[i + half];
+        const row = document.createElement('tr');
+        row.innerHTML = `
+          <td>${m1}</td>
+          <td class="util-bar-cell"><div class="util-bar"><div class="util-bar-fill" style="width:${util[m1]}%"></div></div><span class="util-pct">${util[m1]}%</span></td>
+          <td>${m2 || ''}</td>
+          <td class="util-bar-cell">${m2 ? '<div class="util-bar"><div class="util-bar-fill" style="width:' + (util[m2] || 0) + '%"></div></div><span class="util-pct">' + (util[m2] || 0) + '%</span>' : ''}</td>
+        `;
+        utilBody.appendChild(row);
+      }
+
+      setBtn('btnRun', false);
+      setBtn('btnValidate', false);
+      setStatus(data.ok ? 'Solved' : 'Failed', data.ok);
+      if (!data.ok && data.error) showError(data.error);
+
+    } catch(e) {
+      showError(e.message);
+      setStatus('Error');
+      setBtn('btnRun', false);
+    }
+  }
+
+  async function runValidator() {
+    setBtn('btnValidate', true);
+    setStatus('Validating...');
+    log('Validating solution...', 'info');
+    // For now, re-run the scheduler which includes validation
+    await runScheduler();
+    setBtn('btnValidate', false);
+  }
+
+  // Poll server status
+  async function ping() {
+    try {
+      const res = await fetch(API + '/status');
+      if (res.ok) setStatus('Ready', true);
+    } catch {}
+  }
+  ping();
+  setInterval(ping, 5000);
+</script>
+</body>
+</html>
